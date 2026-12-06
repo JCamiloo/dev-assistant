@@ -1,9 +1,9 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { ToolDefinition } from '../types.js';
-import { TOOL_DEFINITIONS } from './definitions.js';
-import { client } from '../llm/anthropic-client.js';
-import { config } from '../config.js';
-import { executeTool } from './executor.js';
+import Anthropic from "@anthropic-ai/sdk";
+import { ToolDefinition } from "../types.js";
+import { TOOL_DEFINITIONS } from "./definitions.js";
+import { client } from "../llm/anthropic-client.js";
+import { config } from "../config.js";
+import { executeTool } from "./executor.js";
 
 const MAX_ITERATIONS = 10;
 
@@ -13,7 +13,7 @@ export async function runWithTools(
   tools?: ToolDefinition[],
 ): Promise<string> {
   const messages: Anthropic.Messages.MessageParam[] = [
-    { role: 'user', content: prompt },
+    { role: "user", content: prompt },
   ];
 
   const sdkTools = (tools ?? TOOL_DEFINITIONS) as Anthropic.Messages.Tool[];
@@ -29,27 +29,27 @@ export async function runWithTools(
       messages,
     });
 
-    if (response.stop_reason === 'end_turn') {
+    if (response.stop_reason === "end_turn") {
       const finalText = response.content.reduce((acc, block) => {
-        if (block.type === 'text') {
+        if (block.type === "text") {
           return acc + block.text;
         }
         return acc;
-      }, '');
+      }, "");
 
       console.log(`\nFinal response:\n${finalText}`);
       return finalText;
     }
 
-    if (response.stop_reason === 'tool_use') {
+    if (response.stop_reason === "tool_use") {
       messages.push({
-        role: 'assistant',
+        role: "assistant",
         content: response.content,
       });
 
       const toolUseBlocks = response.content.filter(
         (block): block is Anthropic.Messages.ToolUseBlock =>
-          block.type === 'tool_use',
+          block.type === "tool_use",
       );
 
       const results = await Promise.all(
@@ -68,13 +68,13 @@ export async function runWithTools(
 
       const toolResultContent: Anthropic.Messages.ToolResultBlockParam[] =
         toolUseBlocks.map((block, i) => ({
-          type: 'tool_result',
+          type: "tool_result",
           tool_use_id: block.id,
-          content: results[i] ?? 'Error: empty result',
+          content: results[i] ?? "Error: empty result",
         }));
 
       messages.push({
-        role: 'user',
+        role: "user",
         content: toolResultContent,
       });
 
@@ -82,19 +82,19 @@ export async function runWithTools(
     }
 
     console.warn(
-      `Unexpected stop reason: ${response.stop_reason ?? 'unknown'}`,
+      `Unexpected stop reason: ${response.stop_reason ?? "unknown"}`,
     );
 
     const consolidateMessageText = response.content
       .filter(
-        (block): block is Anthropic.Messages.TextBlock => block.type === 'text',
+        (block): block is Anthropic.Messages.TextBlock => block.type === "text",
       )
       .map((block) => block.text)
-      .join('\n');
+      .join("\n");
 
     return (
       consolidateMessageText ||
-      `Session finished: ${response.stop_reason ?? 'Unknown reason'}`
+      `Session finished: ${response.stop_reason ?? "Unknown reason"}`
     );
   }
 

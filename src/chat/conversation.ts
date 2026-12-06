@@ -1,6 +1,6 @@
-import { config } from '../config.js';
-import { client } from '../llm/anthropic-client.js';
-import { Message } from '../types.js';
+import { config } from "../config.js";
+import { client } from "../llm/anthropic-client.js";
+import { Message } from "../types.js";
 
 const CHARS_PER_TOKEN = 4;
 
@@ -12,11 +12,11 @@ export class Conversation {
   constructor(private systemPrompt: string) {}
 
   addUserMessage(content: string): void {
-    this.messages.push({ role: 'user', content });
+    this.messages.push({ role: "user", content });
   }
 
   addAssistantMessage(content: string): void {
-    this.messages.push({ role: 'assistant', content });
+    this.messages.push({ role: "assistant", content });
   }
 
   async send(): Promise<string> {
@@ -29,10 +29,10 @@ export class Conversation {
 
     this.addUsage(response.usage.input_tokens, response.usage.output_tokens);
 
-    const textBlock = response.content.find((block) => block.type === 'text');
+    const textBlock = response.content.find((block) => block.type === "text");
 
-    if (!textBlock || textBlock.type !== 'text') {
-      throw new Error('No text content found in response');
+    if (!textBlock || textBlock.type !== "text") {
+      throw new Error("No text content found in response");
     }
 
     const responseText = textBlock.text;

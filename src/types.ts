@@ -1,4 +1,4 @@
-export type Role = 'user' | 'assistant';
+export type Role = "user" | "assistant";
 
 export interface Message {
   role: Role;
@@ -9,7 +9,7 @@ export interface ToolDefinition {
   name: string;
   description: string;
   input_schema: {
-    type: 'object';
+    type: "object";
     properties: Record<string, unknown>;
     required?: string[];
   };
@@ -42,7 +42,7 @@ export interface SearchResult {
   score: number;
 }
 
-export type ModelProvider = 'anthropic' | 'openai';
+export type ModelProvider = "anthropic" | "openai";
 
 export interface AppConfig {
   provider: ModelProvider;

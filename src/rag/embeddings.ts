@@ -1,5 +1,5 @@
-import OpenAI from 'openai';
-import { config } from '../config.js';
+import OpenAI from "openai";
+import { config } from "../config.js";
 
 const openAiClient = new OpenAI({
   apiKey: config.openAIApiKey,
