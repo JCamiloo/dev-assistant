@@ -2,6 +2,8 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { ToolDefinition } from '../types.js';
 import { retrieveContext } from '../rag/retriever.js';
+import { TOOL_DEFINITIONS } from '../tools/definitions.js';
+import { executeTool } from '../tools/executor.js';
 
 const SEARCH_DOCS_TOOL: ToolDefinition = {
   name: 'search_docs',
@@ -61,9 +63,9 @@ const CREATE_ISSUE_TOOL: ToolDefinition = {
   },
 };
 
-async function executeSearchDos(params: {
+async function executeSearchDocs(params: {
   query: string;
-  topK: number;
+  topK?: number;
 }): Promise<string> {
   try {
     const topK = Math.min(params.topK ?? 5, 10);
@@ -86,5 +88,78 @@ async function executeSearchDos(params: {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return `Error searching the documentation: ${message}`;
+  }
+}
+
+async function executeCreateIssue(params: {
+  title: string;
+  description: string;
+  labels?: string[];
+  priority?: string;
+}): Promise<string> {
+  try {
+    const issuesDir = './issues';
+    await fs.mkdir(issuesDir, { recursive: true });
+
+    const existingFiles = await fs.readdir(issuesDir);
+    const existingIssues = existingFiles.filter((file) => file.endsWith('.md'));
+    const issueNumber = existingIssues.length + 1;
+
+    const formattedNumber = String(issueNumber).padStart(3, '0');
+    const fileName = `issue-${formattedNumber}`;
+    const fullPath = path.join(issuesDir, fileName);
+
+    const date = new Date().toISOString().substring(0, 10);
+    const labelsStr = params.labels?.join(', ') ?? 'No tags';
+    const priority = params.priority ?? 'medium';
+    const content = `
+      # Issue #${issueNumber}: ${params.title}
+      ## Metadata
+      - **Date:** ${date}
+      - **Priority:** ${priority}
+      - **Tags:** ${labelsStr}
+      - **State:** open
+      ## Description
+      ${params.description}
+      ---
+      *Issue created automatically by DevAssistant*
+    `;
+
+    await fs.writeFile(fullPath, content, 'utf-8');
+    return `Issue created successfully: ${fullPath}\nTitle: ${params.title}`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return `Error creating the issue: ${message}`;
+  }
+}
+
+export const ALL_TOOLS_DEFINITIONS: ToolDefinition[] = [
+  ...TOOL_DEFINITIONS,
+  SEARCH_DOCS_TOOL,
+  CREATE_ISSUE_TOOL,
+];
+
+export async function executeAnyTool(
+  name: string,
+  params: Record<string, unknown>,
+): Promise<string> {
+  switch (name) {
+    case 'list_files':
+    case 'read_file':
+    case 'search_code':
+      return executeTool(name, params);
+    case 'search_docs':
+      return executeSearchDocs(params as { query: string; topK?: number });
+    case 'create_issue':
+      return executeCreateIssue(
+        params as {
+          title: string;
+          description: string;
+          labels?: string[];
+          priority?: string;
+        },
+      );
+    default:
+      return `Error: unknown tool ${name}. Available tools: list_files, read_file, search_code, search_docs, create_issue`;
   }
 }
