@@ -1,21 +1,19 @@
-import * as readline from "readline";
-import { DOCUMENTATION_ASSISTANT_PROMPT } from "../llm/prompts.js";
-import { Conversation } from "./conversation.js";
-import { TOOL_DEFINITIONS } from "../tools/definitions.js";
-import { processDirectory } from "../rag/chunker.js";
-import { generateEmbeddings } from "../rag/embeddings.js";
-import { VectorStore } from "../rag/vector-store.js";
-import { config } from "../config.js";
-import { resetStore, retrieveContext } from "../rag/retriever.js";
-import { askWithRAG } from "../rag/rag-chain.js";
+import * as readline from 'readline';
+import { processDirectory } from '../rag/chunker.js';
+import { generateEmbeddings } from '../rag/embeddings.js';
+import { VectorStore } from '../rag/vector-store.js';
+import { config } from '../config.js';
+import { resetStore } from '../rag/retriever.js';
+import { DevAssistantAgent } from '../agent/agent.js';
+import { ALL_TOOLS_DEFINITIONS } from '../agent/tool-registry.js';
 
 async function ingestDocs(docsPath: string): Promise<void> {
-  console.log(`\nIniciando ingestión desde: ${docsPath}`);
+  console.log(`\nStarting ingestion from: ${docsPath}`);
 
   const chunks = await processDirectory(docsPath);
 
   if (chunks.length === 0) {
-    console.log("No .md files found in the directory.");
+    console.log('No .md files found in the directory.');
     return;
   }
 
@@ -34,7 +32,7 @@ async function ingestDocs(docsPath: string): Promise<void> {
   console.log(`${store.size} chunks stored in ${config.dbPath}`);
   store.close();
   resetStore();
-  console.log("Vector store updated — ready for searches\n");
+  console.log('Vector store updated — ready for searches\n');
 }
 
 export async function startCLI(): Promise<void> {
@@ -43,18 +41,21 @@ export async function startCLI(): Promise<void> {
     output: process.stdout,
   });
 
-  const conversation = new Conversation(DOCUMENTATION_ASSISTANT_PROMPT);
+  const devAssistantAgent = new DevAssistantAgent();
 
-  console.log("");
-  console.log("💬 Ask your question and press Enter.");
-  console.log(
-    `   I have access to ${TOOL_DEFINITIONS.length} tools: ${TOOL_DEFINITIONS.map((t) => t.name).join(", ")}`,
-  );
-  console.log("   Commands: /ingest [path], /clear, /stats, /tools, /exit");
-  console.log("");
+  console.log('╔════════════════════════════════════════╗');
+  console.log('║         DevAssistant v1.0              ║');
+  console.log('║    Documentation and Code Agent       ║');
+  console.log('╚════════════════════════════════════════╝');
+  console.log('');
+  console.log('💬 Type your question and press Enter.');
+  console.log('💡 Tip: use /ingest to load documentation');
+  console.log('   Commands: /ingest [path],');
+  console.log('             /clear, /stats, /tools, /exit');
+  console.log('');
 
   const promptUser = () => {
-    rl.question("You: ", async (input) => {
+    rl.question('You: ', async (input) => {
       const userInput = input.trim();
 
       if (!userInput) {
@@ -62,27 +63,27 @@ export async function startCLI(): Promise<void> {
         return;
       }
 
-      if (userInput === "/stats") {
-        const stats = conversation.getStats();
+      if (userInput === '/stats') {
+        const stats = devAssistantAgent.getStats();
         console.log(`\n📊 Conversation statistics:`);
         console.log(`   • Turns: ${stats.turns}`);
         console.log(`   • Accumulated input tokens: ${stats.inputTokens}`);
         console.log(`   • Accumulated output tokens: ${stats.outputTokens}`);
         console.log(
-          `   • Estimated tokens in current context: ${conversation.estimateCurrentTokens()}\n`,
+          `   • Tool calls in last turn: ${stats.toolCallsLastTurn}\n`,
         );
         promptUser();
         return;
       }
 
-      if (userInput === "/clear") {
-        conversation.clear();
+      if (userInput === '/clear') {
+        devAssistantAgent.clearHistory();
         promptUser();
         return;
       }
 
-      if (userInput === "/exit") {
-        const stats = conversation.getStats();
+      if (userInput === '/exit') {
+        const stats = devAssistantAgent.getStats();
         console.log(`\n👋 Ending conversation. Final statistics:`);
         console.log(`   • Turns: ${stats.turns}`);
         console.log(`   • Accumulated input tokens: ${stats.inputTokens}`);
@@ -91,20 +92,20 @@ export async function startCLI(): Promise<void> {
         return;
       }
 
-      if (userInput === "/tools") {
-        console.log(`\n Available tools (${TOOL_DEFINITIONS.length}):`);
-        for (const tool of TOOL_DEFINITIONS) {
-          const params = Object.keys(tool.input_schema.properties).join(", ");
+      if (userInput === '/tools') {
+        console.log(`\n Available tools (${ALL_TOOLS_DEFINITIONS.length}):`);
+        for (const tool of ALL_TOOLS_DEFINITIONS) {
+          const params = Object.keys(tool.input_schema.properties).join(', ');
           console.log(`   • ${tool.name}(${params})`);
-          console.log(`     ${tool.description.split(".")[0]}.`);
+          console.log(`     ${tool.description.split('.')[0]}.`);
         }
-        console.log("");
+        console.log('');
         promptUser();
         return;
       }
 
-      if (userInput.startsWith("/ingest")) {
-        const inputParts = userInput.split(" ");
+      if (userInput.startsWith('/ingest')) {
+        const inputParts = userInput.split(' ');
         const docsDirectory = inputParts[1] ?? config.docsPath;
 
         try {
@@ -114,27 +115,23 @@ export async function startCLI(): Promise<void> {
           console.log(`\nIngestion error: ${err.message}`);
         }
 
-        console.log("");
+        console.log('');
         promptUser();
         return;
       }
 
       try {
-        conversation.addUserMessage(userInput);
-        const chunks = await retrieveContext(userInput);
-        if (chunks.length == 0) {
-          const message =
-            "There's no documentation available in the vector store.\n" +
-            "Use the /ingest command.";
-
-          console.log(message);
-        }
-        const response = await askWithRAG(userInput, (outputChunk) => {
-          process.stdout.write(outputChunk);
+        process.stdout.write(`\nDevAssistantAgent: `);
+        const response = await devAssistantAgent.chat(userInput, (fragment) => {
+          process.stdout.write(fragment);
         });
 
-        process.stdout.write(`\nClaude: ${response}\n\n`);
-        conversation.addAssistantMessage(response);
+        process.stdout.write(`\n`);
+        if (response.toolsUsed.length > 0) {
+          const uniqueTools = [new Set(response.toolsUsed)];
+          console.log(`\nTools used: ${uniqueTools}`);
+        }
+        console.log('');
       } catch (error) {
         console.error(`Error adding user message: ${(error as Error).message}`);
       }
