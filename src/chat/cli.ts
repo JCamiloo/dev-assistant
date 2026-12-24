@@ -7,6 +7,7 @@ import { resetStore } from '../rag/retriever.js';
 import { DevAssistantAgent } from '../agent/agent.js';
 import { ALL_TOOLS_DEFINITIONS } from '../agent/tool-registry.js';
 import { checkGuardrails, createRateLimiter } from '../security/guardrails.js';
+import { calculateCost } from '../utils/cost-calculator.js';
 
 async function ingestDocs(docsPath: string): Promise<void> {
   console.log(`\nStarting ingestion from: ${docsPath}`);
@@ -67,10 +68,17 @@ export async function startCLI(): Promise<void> {
 
       if (userInput === '/stats') {
         const stats = devAssistantAgent.getStats();
+        const sessionCost = calculateCost({
+          inputTokens: stats.inputTokens,
+          outputTokens: stats.outputTokens,
+          model: config.anthropicModel,
+        });
+
         console.log(`\n📊 Conversation statistics:`);
         console.log(`   • Turns: ${stats.turns}`);
         console.log(`   • Accumulated input tokens: ${stats.inputTokens}`);
         console.log(`   • Accumulated output tokens: ${stats.outputTokens}`);
+        console.log(`   • Estimated session cost: ${sessionCost.formatted}`);
         console.log(
           `   • Tool calls in last turn: ${stats.toolCallsLastTurn}\n`,
         );
@@ -86,10 +94,18 @@ export async function startCLI(): Promise<void> {
 
       if (userInput === '/exit') {
         const stats = devAssistantAgent.getStats();
+        const sessionCost = calculateCost({
+          inputTokens: stats.inputTokens,
+          outputTokens: stats.outputTokens,
+          model: config.anthropicModel,
+        });
+
         console.log(`\n👋 Ending conversation. Final statistics:`);
         console.log(`   • Turns: ${stats.turns}`);
         console.log(`   • Accumulated input tokens: ${stats.inputTokens}`);
         console.log(`   • Accumulated output tokens: ${stats.outputTokens}`);
+        console.log(`   • Estimated session cost: ${sessionCost.formatted}`);
+
         rl.close();
         return;
       }
